@@ -1,44 +1,56 @@
 #include <iostream>
 #include "../include/parser.h"
+#include "../include/indexer.h"
 
 int main() {
-    // step 1: generate 1000 sample logs
-    std::cout << "=== Logsense — Day 1 Test ===\n\n";
+    std::cout << "=== Logsense — Day 2 Test ===\n\n";
 
-    Parser::generate_sample_logs("../logs/sample.log", 1000);
-
-    // step 2: parse them back
+    // generate and parse logs
+    Parser::generate_sample_logs("../logs/sample.log", 10000);
     std::vector<LogEntry> entries =
         Parser::parse_file("../logs/sample.log");
 
-    // step 3: print first 5 entries
-    std::cout << "\nFirst 5 parsed entries:\n";
-    std::cout << std::string(60, '-') << "\n";
+    // build index
+    Indexer indexer;
+    indexer.build(entries);
 
-    for (int i = 0; i < 5 && i < (int)entries.size(); i++) {
-        std::cout << "IP:       " << entries[i].ip       << "\n";
-        std::cout << "Time:     " << entries[i].timestamp << "\n";
-        std::cout << "Method:   " << entries[i].method   << "\n";
-        std::cout << "Endpoint: " << entries[i].endpoint << "\n";
-        std::cout << "Status:   " << entries[i].status   << "\n";
-        std::cout << "Size:     " << entries[i].size     << "\n";
-        std::cout << std::string(60, '-') << "\n";
+    // print index stats
+    IndexStats stats = indexer.get_stats();
+    std::cout << "\nIndex stats:\n";
+    std::cout << "Total entries : " << stats.total_entries  << "\n";
+    std::cout << "Unique tokens : " << stats.unique_tokens  << "\n";
+    std::cout << "Index size    : " << stats.index_size_bytes/1024
+              << " KB\n";
+
+    // test keyword search
+    std::cout << "\n--- Search: '500' ---\n";
+    auto results = indexer.search("500");
+    std::cout << "Found " << results.size() << " entries\n";
+    for (int i = 0; i < 3 && i < (int)results.size(); i++) {
+        const LogEntry& e = indexer.get_entry(results[i]);
+        std::cout << e.ip << " " << e.method << " "
+                  << e.endpoint << " " << e.status << "\n";
     }
 
-    // step 4: count status codes
-    int s200=0, s404=0, s500=0, other=0;
-    for (const auto& e : entries) {
-        if      (e.status == 200) s200++;
-        else if (e.status == 404) s404++;
-        else if (e.status == 500) s500++;
-        else other++;
+    // test multi-token AND search
+    std::cout << "\n--- Search: '500 api' ---\n";
+    auto results2 = indexer.search("500 api");
+    std::cout << "Found " << results2.size() << " entries\n";
+    for (int i = 0; i < 3 && i < (int)results2.size(); i++) {
+        const LogEntry& e = indexer.get_entry(results2[i]);
+        std::cout << e.ip << " " << e.method << " "
+                  << e.endpoint << " " << e.status << "\n";
     }
 
-    std::cout << "\nStatus code breakdown:\n";
-    std::cout << "200 OK:        " << s200  << "\n";
-    std::cout << "404 Not Found: " << s404  << "\n";
-    std::cout << "500 Error:     " << s500  << "\n";
-    std::cout << "Other:         " << other << "\n";
+    // test filter by status
+    std::cout << "\n--- Filter: status 404 ---\n";
+    auto results3 = indexer.filter_by_status(404);
+    std::cout << "Found " << results3.size() << " entries\n";
+
+    // test filter by IP
+    std::cout << "\n--- Filter: IP 192.168.1.1 ---\n";
+    auto results4 = indexer.filter_by_ip("192.168.1.1");
+    std::cout << "Found " << results4.size() << " entries\n";
 
     return 0;
 }
